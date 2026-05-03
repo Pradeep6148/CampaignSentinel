@@ -2,6 +2,7 @@ import { renderDashboard } from './dashboard.js';
 import { renderEvents } from './events.js';
 import { renderCriticalEvents } from './critical-events.js';
 import { renderFollowups, showAddFollowupModal, showEditFollowupModal, updateFollowupStatus } from './followups.js';
+import { renderIncidentOps, loadIncidentOpsData, setupIncidentOpsChrome } from './incident-ops.js';
 import { renderUsers, showAddUserModal } from './users.js';
 import { openDrawer, closeDrawer as closeDrawerUi, closeModal, createCommentItem } from './ui-components.js';
 
@@ -129,7 +130,7 @@ let eventsRefreshTimerId = null;
 
 const API_BASE = '/monitor';
 const UI_STATE_STORAGE_KEY = 'zcmonitor-ui-state-v1';
-const VALID_TABS = new Set(['dashboard', 'events', 'critical', 'followups', 'users']);
+const VALID_TABS = new Set(['dashboard', 'events', 'critical', 'followups', 'incident_ops', 'users']);
 
 function getUiStateStorage() {
     try {
@@ -261,6 +262,7 @@ function updateDrawerHeader() {
 function persistUiState() {
     writeUiState({
         currentTab: VALID_TABS.has(window.appData?.currentTab) ? window.appData.currentTab : 'dashboard',
+        incidentOpsSubTab: window.appData.incidentOpsSubTab || 'prd',
         currentCommentContext: isCommentDrawerOpen() ? (window.appData?.currentCommentContext || null) : null,
         currentCommentMeta: isCommentDrawerOpen() ? (window.appData?.currentCommentMeta || null) : null,
         drawerOpen: isCommentDrawerOpen(),
@@ -274,6 +276,7 @@ function restoreUiState() {
     const restoredTab = VALID_TABS.has(tab) ? tab : 'dashboard';
 
     window.appData.currentTab = restoredTab;
+    window.appData.incidentOpsSubTab = uiState.incidentOpsSubTab || 'prd';
     window.appData.currentCommentContext = uiState.currentCommentContext && uiState.currentCommentContext.type && uiState.currentCommentContext.id != null
         ? { type: uiState.currentCommentContext.type, id: uiState.currentCommentContext.id }
         : null;
@@ -611,6 +614,10 @@ window.appData = {
     followupTotal: 0,
     followupFilterAssignedTo: 'all',
     followupFilterStatus: 'all',
+    incidentOpsSubTab: 'prd',
+    incidentOpsStatusFilter: 'all',
+    incidentOpsItems: [],
+    incidentOpsLoading: false,
     currentUserId: null,
     replyToCommentId: null
 };
@@ -620,12 +627,14 @@ function initApp() {
 
     setupNavigation();
     setupDelightChrome();
+    setupIncidentOpsChrome();
     setupThemeToggle();
     setupDrawer();
     setupModal();
     setupLogout();
 
     window.renderCurrentTab = renderCurrentTab;
+    window.persistUiState = persistUiState;
     window.changeDashboardFilter = changeDashboardFilter;
     window.changeEventFilter = changeEventFilter;
     window.setEventSearch = setEventSearch;
@@ -648,7 +657,7 @@ function initApp() {
     window.deleteFollowup = deleteFollowup;
 
     const initialTab = VALID_TABS.has(window.appData.currentTab) ? window.appData.currentTab : 'dashboard';
-    switchTab(initialTab, { skipPersist: true });
+    void switchTab(initialTab, { skipPersist: true }).catch((err) => console.error(err));
 
     if (!USE_DUMMY_EVENTS_FOR_NOW && initialTab === 'dashboard') {
         fetchEventsFromBackend(1);
@@ -763,7 +772,7 @@ function setupNavigation() {
     });
 }
 
-function switchTab(tab, options = {}) {
+async function switchTab(tab, options = {}) {
     const { skipPersist = false } = options;
     const nextTab = VALID_TABS.has(tab) ? tab : 'dashboard';
 
@@ -806,6 +815,16 @@ function switchTab(tab, options = {}) {
         renderCurrentTab();
         fetchUsersFromBackend();
         fetchFollowupsFromBackend(window.appData.followupPage || 1);
+    } else if (nextTab === 'incident_ops') {
+        stopEventsRefreshTimer();
+        window.appData.incidentOpsLoading = true;
+        renderCurrentTab();
+        try {
+            await loadIncidentOpsData();
+        } finally {
+            window.appData.incidentOpsLoading = false;
+            renderCurrentTab();
+        }
     } else {
         stopEventsRefreshTimer();
         renderCurrentTab();
@@ -819,6 +838,7 @@ const DELIGHT_TAB_TITLES = {
     events: 'Events Tracking',
     critical: 'Critical Events',
     followups: 'Followups',
+    incident_ops: 'Incident & Ops',
     users: 'Users',
 };
 
@@ -826,8 +846,14 @@ function syncDelightHeader(tab) {
     const titleEl = document.getElementById('delAppHeaderTitle');
     const periodWrap = document.getElementById('delPeriodWrap');
     const filterEl = document.getElementById('dashboardFilter');
+    const searchWrap = document.getElementById('delHeaderSearchWrap');
     if (titleEl) {
         titleEl.textContent = DELIGHT_TAB_TITLES[tab] || 'CampaignSentinel';
+    }
+    if (searchWrap) {
+        const showSearch = tab === 'incident_ops';
+        searchWrap.classList.toggle('is-hidden', !showSearch);
+        searchWrap.setAttribute('aria-hidden', showSearch ? 'false' : 'true');
     }
     if (periodWrap) {
         periodWrap.classList.toggle('is-hidden', tab !== 'dashboard');
@@ -941,6 +967,9 @@ function renderCurrentTab() {
             break;
         case 'followups':
             html = renderFollowups();
+            break;
+        case 'incident_ops':
+            html = renderIncidentOps();
             break;
         case 'users':
             html = renderUsers();

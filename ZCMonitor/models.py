@@ -24,6 +24,8 @@ class Events(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Set when a Cliq follow-up card was posted successfully; prevents duplicate sends on reruns.
+    cliq_card_sent_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "events"
@@ -86,7 +88,7 @@ class Followup(models.Model):
 
     class Meta:
         db_table = "followups"
-        ordering = ['-created_at']
+        ordering = ["eta", "id"]
 
     def __str__(self):
         return self.title
@@ -113,3 +115,171 @@ class FollowupComment(models.Model):
 
     def __str__(self):
         return f"Comment {self.msg_id} on followup {self.followup_id}"
+
+
+# --- Incident & Ops (PRD / Incidents / Operations / Tickets) ---
+
+OPS_PRODUCT_CHOICES = [("Campaign", "Campaign"), ("MA", "MA")]
+OPS_DC_CHOICES = [
+    ("US", "US"),
+    ("IN", "IN"),
+    ("EU", "EU"),
+    ("JP", "JP"),
+    ("CA", "CA"),
+    ("SA", "SA"),
+    ("CN", "CN"),
+    ("INEC", "INEC"),
+    ("AU", "AU"),
+    ("UBI", "UBI"),
+    ("CT", "CT"),
+]
+OPS_SEVERITY_CHOICES = [("High", "High"), ("Medium", "Medium"), ("Low", "Low")]
+OPS_OWNER_CHOICES = [("Chelin", "Chelin"), ("Pradeep", "Pradeep")]
+OPS_MODULE_CHOICES = [
+    ("SMS", "SMS"),
+    ("Server", "Server"),
+    ("Client", "Client"),
+    ("Contacts", "Contacts"),
+    ("PageSense", "PageSense"),
+    ("Journey", "Journey"),
+    ("Sending", "Sending"),
+]
+OPS_STATUS_CHOICES = [
+    ("Open", "Open"),
+    ("Inprogress", "Inprogress"),
+    ("Completed", "Completed"),
+]
+OPS_IMPACT_CHOICES = [
+    ("Product level", "Product level"),
+    ("DC level", "DC level"),
+    ("Cluster level", "Cluster level"),
+]
+
+
+class OpsPRD(models.Model):
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    product = models.CharField(max_length=50, choices=OPS_PRODUCT_CHOICES)
+    dc = models.CharField(max_length=20, choices=OPS_DC_CHOICES)
+    severity = models.CharField(max_length=20, choices=OPS_SEVERITY_CHOICES)
+    prd_owner = models.CharField(max_length=100, choices=OPS_OWNER_CHOICES)
+    dri = models.CharField(max_length=255, blank=True)
+    module = models.CharField(max_length=50, choices=OPS_MODULE_CHOICES)
+    status = models.CharField(max_length=30, choices=OPS_STATUS_CHOICES, default="Open")
+    eta = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ops_prd"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class OpsIncident(models.Model):
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    product = models.CharField(max_length=50, choices=OPS_PRODUCT_CHOICES)
+    dc = models.CharField(max_length=20, choices=OPS_DC_CHOICES)
+    severity = models.CharField(max_length=20, choices=OPS_SEVERITY_CHOICES)
+    prd_owner = models.CharField(max_length=100, choices=OPS_OWNER_CHOICES)
+    dri = models.CharField(max_length=255, blank=True)
+    module = models.CharField(max_length=50, choices=OPS_MODULE_CHOICES)
+    impact_level = models.CharField(max_length=50, choices=OPS_IMPACT_CHOICES)
+    status = models.CharField(max_length=30, choices=OPS_STATUS_CHOICES, default="Open")
+    eta = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ops_incident"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class OpsOperation(models.Model):
+    """Same fields as PRD; separate table for future workflow differences."""
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    product = models.CharField(max_length=50, choices=OPS_PRODUCT_CHOICES)
+    dc = models.CharField(max_length=20, choices=OPS_DC_CHOICES)
+    severity = models.CharField(max_length=20, choices=OPS_SEVERITY_CHOICES)
+    prd_owner = models.CharField(max_length=100, choices=OPS_OWNER_CHOICES)
+    dri = models.CharField(max_length=255, blank=True)
+    module = models.CharField(max_length=50, choices=OPS_MODULE_CHOICES)
+    status = models.CharField(max_length=30, choices=OPS_STATUS_CHOICES, default="Open")
+    eta = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ops_operation"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class OpsTicket(models.Model):
+    ticket_id = models.CharField(max_length=120)
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    assigned_to = models.CharField(max_length=100, choices=OPS_OWNER_CHOICES)
+    dc = models.CharField(max_length=20, choices=OPS_DC_CHOICES)
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    comments = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "ops_ticket"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.ticket_id} — {self.title}"
+
+
+class OpsAttachment(models.Model):
+    prd = models.ForeignKey(
+        OpsPRD,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    incident = models.ForeignKey(
+        OpsIncident,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    operation = models.ForeignKey(
+        OpsOperation,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    ticket = models.ForeignKey(
+        OpsTicket,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    file = models.FileField(upload_to="incident_ops/%Y/%m/")
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "ops_attachment"
+        ordering = ["uploaded_at"]
+
+    def __str__(self):
+        return self.file.name if self.file else str(self.pk)

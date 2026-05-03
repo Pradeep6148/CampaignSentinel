@@ -25,7 +25,16 @@ SECRET_KEY = 'django-insecure-q*0*(xseq%%m$ci0!-#=142r7=)#5nb0lh$#_pxi)jyj2!2t4=
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+# LAN dev: use `runserver 0.0.0.0:8000` and resolve `campaignsentinal.local.com` to this machine's IP on clients (see README).
+ALLOWED_HOSTS = ['*'] if DEBUG else ['campaignsentinal.local.com', 'localhost', '127.0.0.1']
+
+# Required for POST/CSRF when opening the site by hostname or LAN IP (not only localhost).
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS = [
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+        'http://campaignsentinal.local.com:8000',
+    ]
 
 
 # Application definition
@@ -133,6 +142,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = '/static/'
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # When True, the dashboard UI uses built-in mock data; when False, it loads from /dashboardStats (requires login).
 NEED_MOCK_DATA_DASHBOARD = True

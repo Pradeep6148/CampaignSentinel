@@ -30,11 +30,37 @@ python manage.py migrate
 
 ## Run development server
 
+Local only:
+
 ```bash
 python manage.py runserver
 ```
 
 Open `http://127.0.0.1:8000/monitor/` (UI is mounted under `/monitor/`).
+
+### Access from other machines on your LAN (`campaignsentinal.local.com`)
+
+1. **Bind to all interfaces** (not just localhost):
+
+   ```bash
+   python manage.py runserver 0.0.0.0:8000
+   ```
+
+2. **DNS / hosts**: On **each** PC or phone that should open the app by name, map the hostname to the **server’s LAN IP** (the machine where Django runs), e.g. `192.168.1.50`:
+
+   - **Linux/macOS** — edit `/etc/hosts` (needs admin):
+
+     `192.168.1.50   campaignsentinal.local.com`
+
+   - **Windows** — edit `C:\Windows\System32\drivers\etc\hosts` as Administrator, same line.
+
+   Replace `192.168.1.50` with the server’s IP (`ip a` / `hostname -I` on Linux).
+
+3. **Browser**: `http://campaignsentinal.local.com:8000/monitor/`
+
+With `DEBUG = True`, `ALLOWED_HOSTS` includes `*` so requests by IP (e.g. `http://192.168.1.50:8000/monitor/`) also work without the hosts entry.
+
+4. **Firewall** (if others cannot connect): allow TCP port `8000` on the server, e.g. `sudo ufw allow 8000/tcp` (Ubuntu UFW) or the equivalent for your OS.
 
 ## Configuration notes
 

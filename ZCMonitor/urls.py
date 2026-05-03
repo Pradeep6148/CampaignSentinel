@@ -1,4 +1,5 @@
 from . import views
+from . import incident_ops
 from django.urls import path
 
 urlpatterns = [
@@ -23,4 +24,12 @@ urlpatterns = [
     path('sendCliqBotMessage', views.send_cliq_bot_message, name='send_cliq_bot_message'),
     path('sendCliqCardToBot', views.send_cliq_card_to_bot, name='send_cliq_card_to_bot'),
     path('sendCliqCardToChannelAsBot', views.send_cliq_card_to_channel_as_bot, name='send_cliq_card_to_channel_as_bot'),
+    path('incident-ops/prd', incident_ops.ops_prd_collection, name='ops_prd_collection'),
+    path('incident-ops/prd/<int:pk>', incident_ops.ops_prd_detail, name='ops_prd_detail'),
+    path('incident-ops/incidents', incident_ops.ops_incident_collection, name='ops_incident_collection'),
+    path('incident-ops/incidents/<int:pk>', incident_ops.ops_incident_detail, name='ops_incident_detail'),
+    path('incident-ops/operations', incident_ops.ops_operation_collection, name='ops_operation_collection'),
+    path('incident-ops/operations/<int:pk>', incident_ops.ops_operation_detail, name='ops_operation_detail'),
+    path('incident-ops/tickets', incident_ops.ops_ticket_collection, name='ops_ticket_collection'),
+    path('incident-ops/tickets/<int:pk>', incident_ops.ops_ticket_detail, name='ops_ticket_detail'),
 ]

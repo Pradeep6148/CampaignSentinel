@@ -131,7 +131,9 @@ def compute_rank_value(priority, severity, subrole, comments_text, event_type):
             return 1
         if "/tmp" in c:
             return 2
-        if "OutOfMemory" in c or "server hanging" in c:
+        if "OutOfMemory" in c:
+            return 1
+        if "hanging" in c:
             return 1
         if "MYSQL_HIGH_USER_CONNECTIONS" in et or "NO_MANAGED_CONNECTIONS" in et or "DB_CONNECTION_CALLS_FAILED" in et:
             return 1
@@ -263,7 +265,7 @@ def do_fetch_cliq_messages():
     # }
     params = {
         # "limit": 4,
-        "fromtime": 1774722600000,
+        "fromtime": fromtime_millis,
         "totime": totime_millis
     }
     print(f"params: {params} \n headers: {headers}", flush=True)
@@ -409,34 +411,45 @@ def insertEvents(all_events,fromtime,access_token):
         if fromtime:
             tz = timezone.get_current_timezone()
             from_dt = datetime.fromtimestamp(fromtime / 1000.0, tz=tz)
-            new_events = Events.objects.filter(start_time__gte=from_dt).order_by("start_time")
-            new_events = Events.objects.filter(Q(start_time__gte=from_dt) & (Q(rank_value__lte=7) | Q(rank_value__isnull=True))
-).order_by("start_time")
+            new_events = (
+                Events.objects.filter(
+                    Q(start_time__gte=from_dt)
+                    & (Q(rank_value__lte=6) | Q(rank_value__isnull=True))
+                    & Q(cliq_card_sent_at__isnull=True)
+                )
+                .order_by("start_time")
+            )
             for ev in new_events:
-                _post_event_card_to_cliq(ev,access_token)
+                if _post_event_card_to_cliq(ev, access_token):
+                    Events.objects.filter(pk=ev.event_id).update(
+                        cliq_card_sent_at=timezone.now()
+                    )
     except Exception as e:
         # Do not break the main flow if notifications fail
         print(f"Error while sending Cliq cards for new events: {e}", flush=True)
 
 
-def _post_event_card_to_cliq(event,access_token):
+def _post_event_card_to_cliq(event, access_token):
     """
     Build and send a Cliq card for a single Events row.
     Chooses the channel based on event.assigned_to using cliq_channel_names.
+
+    Returns True if the HTTP post succeeded (so caller may record cliq_card_sent_at).
+    Returns False if skipped (no token / no channel) or on request/HTTP failure.
     """
     # access_token = getAccessToken(CliqCreds)
     # access_token = "1000.e433f0d48280595bfc6a1951b6765c65.1898123b852d38d457976b1201a74fa5"
     print(f"access_token cliq msg sent: {access_token}", flush=True)
     if not access_token:
         print("Cliq access token missing; skipping card send.", flush=True)
-        return
+        return False
 
     assigned = (event.assigned_to or "").strip()
     channel_unique = cliq_channel_names.get(assigned)
     if not channel_unique:
         # No channel mapping for this user; skip
         print(f"No Cliq channel mapping for assigned_to='{event.assigned_to}', skipping.", flush=True)
-        return
+        return False
 
     api_url = (
         f"https://cliq.zoho.in/company/60002085329/api/v2/"
@@ -505,8 +518,12 @@ def _post_event_card_to_cliq(event,access_token):
                 f"{response.status_code} {response.text}",
                 flush=True,
             )
+            return False
+        return True
     except requests.RequestException as e:
         print(f"Cliq request error for event {event.event_id}: {e}", flush=True)
+        return False
+
 
 def _to_server_type(role):
             if not role:
@@ -1208,7 +1225,7 @@ def followups_api(request):
         assigned_to = request.GET.get("assigned_to", "all")
         status_filter = request.GET.get("status", "all")
 
-        qs = Followup.objects.all().select_related("assigned_to").order_by("-created_at")
+        qs = Followup.objects.all().select_related("assigned_to").order_by("eta", "id")
         if assigned_to != "all" and assigned_to:
             try:
                 uid = int(assigned_to)
@@ -1737,7 +1754,8 @@ def update_event_assignment(request):
         
         new_event = Events.objects.filter(event_id=event_id).first()
         access_token = getAccessToken(CliqCreds)
-        _post_event_card_to_cliq(new_event,access_token)
+        if new_event and _post_event_card_to_cliq(new_event, access_token):
+            Events.objects.filter(pk=event_id).update(cliq_card_sent_at=timezone.now())
         return JsonResponse({"ok": True, "assigned_to": assigned_to or ""})
     except (ValueError, json.JSONDecodeError) as e:
         return JsonResponse({"error": str(e)}, status=400)
