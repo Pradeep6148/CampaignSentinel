@@ -367,8 +367,10 @@ export function openModal(title, content) {
 }
 
 export function closeModal() {
+    const modalEl = document.getElementById('modal');
+    if (modalEl) modalEl.classList.remove('modal--ops');
     document.getElementById('modalOverlay').classList.remove('open');
-    document.getElementById('modal').classList.remove('open');
+    if (modalEl) modalEl.classList.remove('open');
 }
 
 export function openDrawer() {

@@ -294,6 +294,11 @@ function buildDetailRows(d) {
   }
   return `<div class="ops-detail-rows">${rows.join('')}</div>`;
 }
+function openOpsModal(title, bodyHtml) {
+  const modalEl = document.getElementById('modal');
+  if (modalEl) modalEl.classList.add('modal--ops');
+  openModal(title, bodyHtml);
+}
 
 window.showIncidentOpsDetail = async function showIncidentOpsDetail(kind, id) {
   const path = detailPath(kind, id);
@@ -303,57 +308,117 @@ window.showIncidentOpsDetail = async function showIncidentOpsDetail(kind, id) {
     if (!res.ok) throw new Error(String(res.status));
     const d = await res.json();
     const title = d.display_label || d.title || d.ticket_id || 'Details';
-    openModal(
+    openOpsModal(
       esc(title),
       `<p class="ops-modal-sub">Full record</p>${buildDetailRows(d)}`
     );
   } catch (err) {
     console.error(err);
-    openModal('Details', '<p class="ops-modal-sub">Could not load item.</p>');
+    openOpsModal('Details', '<p class="ops-modal-sub">Could not load item.</p>');
   }
 };
 
 function prdLikeFormFields(extraImpact) {
   const impactBlock = extraImpact
-    ? `<div class="ops-form-group"><label>Impact Level</label><select name="impact_level" required>${optionsHtml(IMPACT_OPTIONS, IMPACT_OPTIONS[0])}</select></div>`
+    ? `<div class="form-group"><label class="form-label">Impact Level</label><select class="form-select" name="impact_level" required autocomplete="off">${optionsHtml(IMPACT_OPTIONS, IMPACT_OPTIONS[0])}</select></div>`
     : '';
   return `
     <div class="ops-form-grid">
-      <div class="ops-form-group ops-form-full"><label>Title</label><input name="title" required></div>
-      <div class="ops-form-group ops-form-full"><label>Description</label><textarea name="description"></textarea></div>
-      <div class="ops-form-group"><label>Product</label><select name="product">${optionsHtml(PRODUCT_OPTIONS, 'Campaign')}</select></div>
-      <div class="ops-form-group"><label>DC</label><select name="dc">${optionsHtml(DC_OPTIONS, 'US')}</select></div>
-      <div class="ops-form-group"><label>Severity</label><select name="severity">${optionsHtml(SEVERITY_OPTIONS, 'Medium')}</select></div>
-      <div class="ops-form-group"><label>PRD Owner</label><select name="prd_owner">${optionsHtml(OWNER_OPTIONS, 'Pradeep')}</select></div>
-      <div class="ops-form-group"><label>DRI</label><input name="dri" type="text" placeholder="Name"></div>
-      <div class="ops-form-group"><label>Module</label><select name="module">${optionsHtml(MODULE_OPTIONS, 'Server')}</select></div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Title</label>
+        <input type="text" class="form-input" name="title" required autocomplete="off">
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Description</label>
+        <textarea class="form-textarea" name="description" rows="4" autocomplete="off"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Product</label>
+        <select class="form-select" name="product" autocomplete="off">${optionsHtml(PRODUCT_OPTIONS, 'Campaign')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">DC</label>
+        <select class="form-select" name="dc" autocomplete="off">${optionsHtml(DC_OPTIONS, 'US')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Severity</label>
+        <select class="form-select" name="severity" autocomplete="off">${optionsHtml(SEVERITY_OPTIONS, 'Medium')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">PRD Owner</label>
+        <select class="form-select" name="prd_owner" autocomplete="off">${optionsHtml(OWNER_OPTIONS, 'Pradeep')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">DRI</label>
+        <input type="text" class="form-input" name="dri" placeholder="Name" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Module</label>
+        <select class="form-select" name="module" autocomplete="off">${optionsHtml(MODULE_OPTIONS, 'Server')}</select>
+      </div>
       ${impactBlock}
-      <div class="ops-form-group"><label>Status</label><select name="status">${optionsHtml(STATUS_OPTIONS, 'Open')}</select></div>
-      <div class="ops-form-group"><label>ETA</label><input name="eta" type="datetime-local" required></div>
-      <div class="ops-form-group ops-form-full"><label>Attachments</label><input type="file" name="attachments" multiple></div>
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-select" name="status" autocomplete="off">${optionsHtml(STATUS_OPTIONS, 'Open')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">ETA</label>
+        <input type="datetime-local" class="form-input" name="eta" required autocomplete="off">
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Attachments</label>
+        <input type="file" class="form-input" name="attachments" multiple>
+      </div>
     </div>
-    <div class="ops-modal-actions">
-      <button type="button" class="ops-btn-secondary" onclick="window.closeModal()">Cancel</button>
-      <button type="submit" class="ops-btn-primary">Save</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="window.closeModal()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
     </div>`;
 }
 
 function ticketFormHtml() {
   return `
     <div class="ops-form-grid">
-      <div class="ops-form-group"><label>Ticket ID</label><input name="ticket_id" required></div>
-      <div class="ops-form-group ops-form-full"><label>Title</label><input name="title" required></div>
-      <div class="ops-form-group ops-form-full"><label>Description</label><textarea name="description"></textarea></div>
-      <div class="ops-form-group"><label>Assigned To</label><select name="assigned_to">${optionsHtml(OWNER_OPTIONS, 'Pradeep')}</select></div>
-      <div class="ops-form-group"><label>DC</label><select name="dc">${optionsHtml(DC_OPTIONS, 'US')}</select></div>
-      <div class="ops-form-group"><label>Assigned At</label><input name="assigned_at" type="datetime-local"></div>
-      <div class="ops-form-group"><label>Closed At</label><input name="closed_at" type="datetime-local"></div>
-      <div class="ops-form-group ops-form-full"><label>Comments</label><textarea name="comments"></textarea></div>
-      <div class="ops-form-group ops-form-full"><label>Attachments</label><input type="file" name="attachments" multiple></div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Ticket ID</label>
+        <input type="text" class="form-input" name="ticket_id" required autocomplete="off">
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Title</label>
+        <input type="text" class="form-input" name="title" required autocomplete="off">
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Description</label>
+        <textarea class="form-textarea" name="description" rows="4" autocomplete="off"></textarea>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Assigned To</label>
+        <select class="form-select" name="assigned_to" autocomplete="off">${optionsHtml(OWNER_OPTIONS, 'Pradeep')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">DC</label>
+        <select class="form-select" name="dc" autocomplete="off">${optionsHtml(DC_OPTIONS, 'US')}</select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Assigned At</label>
+        <input type="datetime-local" class="form-input" name="assigned_at" autocomplete="off">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Closed At</label>
+        <input type="datetime-local" class="form-input" name="closed_at" autocomplete="off">
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Comments</label>
+        <textarea class="form-textarea" name="comments" rows="3" autocomplete="off"></textarea>
+      </div>
+      <div class="form-group ops-form-full">
+        <label class="form-label">Attachments</label>
+        <input type="file" class="form-input" name="attachments" multiple>
+      </div>
     </div>
-    <div class="ops-modal-actions">
-      <button type="button" class="ops-btn-secondary" onclick="window.closeModal()">Cancel</button>
-      <button type="submit" class="ops-btn-primary">Save</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="window.closeModal()">Cancel</button>
+      <button type="submit" class="btn btn-primary">Save</button>
     </div>`;
 }
 
@@ -362,12 +427,12 @@ window.showIncidentOpsAddModal = function showIncidentOpsAddModal() {
   let title = `Add ${SUBTAB_LABELS[sub]}`;
   let inner = '';
   if (sub === 'tickets') {
-    inner = `<form id="opsAddForm" class="ops-add-form">${ticketFormHtml()}</form>`;
+    inner = `<form id="opsAddForm" class="ops-add-form" autocomplete="off">${ticketFormHtml()}</form>`;
   } else {
     const extra = sub === 'incidents';
-    inner = `<form id="opsAddForm" class="ops-add-form">${prdLikeFormFields(extra)}</form>`;
+    inner = `<form id="opsAddForm" class="ops-add-form" autocomplete="off">${prdLikeFormFields(extra)}</form>`;
   }
-  openModal(title, `<p class="ops-modal-sub">Fill in the details below.</p>${inner}`);
+  openOpsModal(title, `<p class="ops-modal-sub">Fill in the details below.</p>${inner}`);
   const form = document.getElementById('opsAddForm');
   if (!form) return;
   if (sub !== 'tickets') {
